@@ -560,16 +560,17 @@ WebFetchEventSourceTest >> testNextTimeout [
 	self push: (self text: #( 'data: x' '' )).
 	self assert: source next data equals: 'x'.
 	source close.
-	"in a reconnection wait, which is not restarted"
+	"in a reconnection wait of 800 ms, which a timeout of 400 ms does not restart: b comes about 400 ms
+	 after it, or 800 ms if the wait restarted (bounds with room for a slow, shared CI runner)"
 	self eventStream: (self text: #( 'data: a' '' )).
 	self eventStream: (self text: #( 'data: b' '' )).
-	source := (self source: 'nt2') reconnectDelay: 400 milliSeconds; yourself.
+	source := (self source: 'nt2') reconnectDelay: 800 milliSeconds; yourself.
 	self assert: source next data equals: 'a'.
-	self assert: (source nextTimeout: 200 milliSeconds) isNil.
+	self assert: (source nextTimeout: 400 milliSeconds) isNil.
 	self assert: host requests size equals: 2.
 	start := Time millisecondClockValue.
 	self assert: source next data equals: 'b'.
-	self assert: Time millisecondClockValue - start < 300.
+	self assert: Time millisecondClockValue - start < 650.
 	source close
 ]
 
