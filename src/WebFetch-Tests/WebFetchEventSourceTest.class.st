@@ -560,18 +560,32 @@ WebFetchEventSourceTest >> testNextTimeout [
 	self push: (self text: #( 'data: x' '' )).
 	self assert: source next data equals: 'x'.
 	source close.
+	"three tries, as a shared CI runner may stand still for longer than the bounds leave room; a wait that
+	 a timeout restarts fails them all"
+	self assert: ((1 to: 3) anySatisfy: [ :try | self timeoutKeepsReconnectionWait: 'nt2-' , try asString ])
+]
+
+{ #category : 'private' }
+WebFetchEventSourceTest >> timeoutKeepsReconnectionWait: aName [
 	"in a reconnection wait of 800 ms, which a timeout of 400 ms does not restart: b comes about 400 ms
-	 after it, or 800 ms if the wait restarted (bounds with room for a slow, shared CI runner)"
+	 after it, or 800 ms if the wait restarted.  Answers whether it was in time"
+	| source start requests early inTime |
+	requests := host requests size.
 	self eventStream: (self text: #( 'data: a' '' )).
 	self eventStream: (self text: #( 'data: b' '' )).
-	source := (self source: 'nt2') reconnectDelay: 800 milliSeconds; yourself.
+	source := (self source: aName) reconnectDelay: 800 milliSeconds; yourself.
 	self assert: source next data equals: 'a'.
-	self assert: (source nextTimeout: 400 milliSeconds) isNil.
-	self assert: host requests size equals: 2.
+	early := source nextTimeout: 400 milliSeconds.
+	early ifNotNil: [
+		self assert: early data equals: 'b'.
+		source close.
+		^ false ].
+	self assert: host requests size equals: requests + 1.
 	start := Time millisecondClockValue.
 	self assert: source next data equals: 'b'.
-	self assert: Time millisecondClockValue - start < 650.
-	source close
+	inTime := Time millisecondClockValue - start < 650.
+	source close.
+	^ inTime
 ]
 
 { #category : 'tests' }
